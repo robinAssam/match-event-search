@@ -1,8 +1,9 @@
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.colors import to_hex
 
-from match_event_search.plotting import our_view, plot_moment, plot_overview
+from match_event_search.plotting import PlotColours, our_view, plot_moment, plot_overview
 
 
 def toy_span():
@@ -39,4 +40,14 @@ def test_routes_grid_draws_and_removes_spare_pitches():
     route = np.array([[60, 40], [100, 35]])
     fig = plot_routes([route] * 4, ["a", "b", "c", "d"], [True, False, False, True], ncols=3)
     assert len(fig.axes) == 4  # 2 x 3 grid, 2 spare pitches removed
+    plt.close(fig)
+
+
+def test_a_plot_takes_the_colours_of_the_page():
+    colours = PlotColours(ours="#7a84ff", theirs="#e8703a", pitch="#171c1f", text="#ecedef")
+    fig = plot_moment(toy_span(), ["werner", "frimpong"], title="Opening goal", colours=colours)
+    ax = fig.axes[0]
+    assert to_hex(fig.get_facecolor()) == "#171c1f"
+    assert to_hex(ax.title.get_color()) == "#ecedef"
+    assert {to_hex(text.get_color()) for text in ax.get_legend().get_texts()} == {"#ecedef"}
     plt.close(fig)

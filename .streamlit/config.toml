@@ -1,0 +1,19 @@
+# The default theme, "night" in src/match_event_search/theme.py (tests/test_theme.py
+# checks they match). The other themes, and the picker, are in that file.
+[theme]
+base = "dark"
+primaryColor = "#939bff"
+linkColor = "#939bff"
+backgroundColor = "#0e1113"
+secondaryBackgroundColor = "#171c1f"
+textColor = "#ecedef"
+borderColor = "#363d45"
+dataframeBorderColor = "#363d45"
+dataframeHeaderBackgroundColor = "#171c1f"
+
+[theme.sidebar]
+backgroundColor = "#171c1f"
+secondaryBackgroundColor = "#272c32"
+
+[browser]
+gatherUsageStats = false

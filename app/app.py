@@ -12,10 +12,11 @@ import streamlit as st
 from match_event_search.graph import season_graph
 from match_event_search.llm_parser import LLMParser
 from match_event_search import describe
-from match_event_search.plotting import moment_events, plot_moment, plot_overview, plot_routes
+from match_event_search.plotting import PlotColours, moment_events, plot_moment, plot_overview, plot_routes
 from match_event_search.similarity import summary as summary_line
 from match_event_search.query import QueryError, search
 from match_event_search.rule_parser import ParseError, Vocabulary, parse_verbose
+from match_event_search.theme import theme_picker, use_theme
 
 EXAMPLES = [
     "Progressive passes by the left back after the 60th minute",
@@ -60,6 +61,22 @@ GUIDE = """
 """
 
 st.set_page_config(page_title="Match event search", page_icon=":soccer:", layout="wide")
+theme = use_theme()
+colours = PlotColours(ours=theme.mark, theirs=theme.second, pitch=theme.panel, lines=theme.neutral, text=theme.ink,
+                      ring="#2fc48d" if theme.dark else "#1D9E75")
+st.html(f"""<style>
+/* Below the toolbar, which is 3.75rem high and takes the clicks above that */
+.block-container {{ max-width: 1440px; padding-top: 3.9rem; }}
+[data-testid="stHeader"] {{ background: transparent; }}
+.st-key-top_bar h1 {{ font-size: 1.9rem; font-weight: 700; letter-spacing: -0.02em; padding: 0; }}
+.st-key-top_bar [data-testid="stMarkdownContainer"] {{ margin-bottom: 0; }}
+div[class*="st-key-card_"] {{ background: {theme.panel}; border: 1px solid {theme.line};
+                              border-radius: 0.7rem; padding: 1rem 1.2rem; }}
+div[class*="st-key-card_"] h3 {{ font-size: 1.25rem; padding-top: 0; }}
+div[class*="st-key-card_"] [data-baseweb="input"], div[class*="st-key-card_"] [data-testid="stTextInputRootElement"],
+div[class*="st-key-card_"] [data-testid="stTextAreaRootElement"] {{ background: {theme.page}; }}
+div[class*="st-key-card_"] [data-testid="stExpander"] details {{ background: {theme.page}; }}
+</style>""")
 
 
 @st.cache_resource(show_spinner="Tagging the season and building the graph...")
@@ -110,13 +127,15 @@ def time_label(row) -> str:
 g, vocab, llm = load()
 tags = g.graph["tags"]
 
-st.title("Match event search")
+with st.container(horizontal=True, vertical_alignment="center", horizontal_alignment="distribute", key="top_bar"):
+    st.title("Match event search", anchor=False)
+    theme_picker(theme)
 st.caption("Bayer Leverkusen, Bundesliga 2023/24, 34 matches. Data: StatsBomb open data.")
 
 if "question" not in st.session_state:
     st.session_state.question = EXAMPLES[0]
 
-ask, write = st.tabs(["Ask a question", "Write a query (JSON)"])
+ask, write = st.container(key="card_ask").tabs(["Ask a question", "Write a query (JSON)"])
 with ask:
     st.text_input("Question", key="question", label_visibility="collapsed",
                   placeholder="e.g. turnovers in our own half that led to a shot within 10 seconds")
@@ -165,31 +184,36 @@ if corrected:
 if unparsed:
     st.warning("Words the parser did not use: " + ", ".join(unparsed))
 
-st.subheader(f"{len(results):,} moment{'' if len(results) == 1 else 's'}")
 if results.empty:
+    st.subheader("0 moments")
     st.info("Nothing matches this question. Open the query above to see how it was read.")
     st.stop()
 
-shown = results.head(MAX_ROWS)
-if len(results) > MAX_ROWS:
-    st.caption(f"Showing the first {MAX_ROWS:,} in date order.")
-table = pd.DataFrame({
-    "Match": shown.match,
-    "Half": shown.period,
-    "Time": [time_label(r) for r in shown.itertuples()],
-    "Players": shown.players,
-    "Outcome": shown.outcome,
-    "Duration (s)": shown.duration_s,
-})
-selection = st.dataframe(table, hide_index=True, width="stretch", height=320,
-                         on_select="rerun", selection_mode="single-row", key="results")
-rows = selection.selection.rows
-chosen = shown.iloc[rows[0] if rows else 0]
-
-left, right = st.columns(2)
+# The moments on the left, the chosen one on the right, so picking a row shows it straight away.
+left, right = st.columns([5, 6], gap="medium")
+left, right = left.container(key="card_moments"), right.container(key="card_moment")
 with left:
+    st.subheader(f"{len(results):,} moment{'' if len(results) == 1 else 's'}")
+    shown = results.head(MAX_ROWS)
+    if len(results) > MAX_ROWS:
+        st.caption(f"Showing the first {MAX_ROWS:,} in date order.")
+    table = pd.DataFrame({
+        "Match": shown.match,
+        "Time": [time_label(r) for r in shown.itertuples()],
+        "Players": shown.players,
+        "Outcome": shown.outcome,
+        "Half": shown.period,
+        "Duration (s)": shown.duration_s,
+    })
+    selection = st.dataframe(table, hide_index=True, width="stretch", height=min(320, 35 * len(table) + 38),
+                             on_select="rerun", selection_mode="single-row", key="results",
+                             column_config={"Match": st.column_config.Column(width=230)})
+    rows = selection.selection.rows
+    chosen = shown.iloc[rows[0] if rows else 0]
+
     first_steps = tags.loc[[s[0] for s in results.steps]]
-    fig = plot_overview(first_steps, title=f"Where the {len(results):,} moment{'' if len(results) == 1 else 's'} started (we attack left to right)")
+    fig = plot_overview(first_steps, title=f"Where the {len(results):,} moment{'' if len(results) == 1 else 's'} started (we attack left to right)",
+                        colours=colours)
     st.pyplot(fig)
     plt.close(fig)
 with right:
@@ -214,7 +238,7 @@ with right:
         st.slider("Event", 1, n, key="frame", label_visibility="collapsed")
     frame = st.session_state.frame if n > 1 else 1
     title = f"{chosen.match}, {time_label(chosen)}, event {frame} of {n} (we attack left to right)"
-    fig = plot_moment(span, list(chosen.steps), title=title, upto=frame)
+    fig = plot_moment(span, list(chosen.steps), title=title, upto=frame, colours=colours)
     st.pyplot(fig)
     plt.close(fig)
 
@@ -243,44 +267,45 @@ moment_possessions = list(dict.fromkeys((int(tags.loc[e, "match_id"]), int(tags.
                                         for e in chosen.steps))
 comparable = [p for p in moment_possessions if p in index]
 
-st.subheader("Similar situations")
-if not comparable:
-    st.caption("The possessions of this moment are too short to compare (fewer than "
-               f"{index.config.min_actions} actions by the team on the ball).")
-else:
-    def possession_label(key):
-        row = index.table.loc[key]
-        return f"{row.team} possession from {row.minute}:{row.second:02d} ({row.actions} actions, {row.duration_s} s)"
+with st.container(key="card_similar"):
+    st.subheader("Similar situations")
+    if not comparable:
+        st.caption("The possessions of this moment are too short to compare (fewer than "
+                   f"{index.config.min_actions} actions by the team on the ball).")
+    else:
+        def possession_label(key):
+            row = index.table.loc[key]
+            return f"{row.team} possession from {row.minute}:{row.second:02d} ({row.actions} actions, {row.duration_s} s)"
 
-    # The last step's possession is where the moment ended (e.g. the shot); the others can be chosen.
-    key = comparable[-1] if len(comparable) == 1 else st.selectbox(
-        "Possession to compare", comparable[::-1], format_func=possession_label)
-    if st.toggle("Find similar situations", key="find_similar",
-                 help="Possessions across the season with the most similar ball route, tempo and start. "
-                      "How they ended is not part of the comparison, so you can see how often such moves "
-                      "lead to a shot or a goal."):
-        neighbours = index.similar(*key, k=10)
-        st.markdown(f"**{possession_label(key)}**: {summary_line(neighbours)}")
+        # The last step's possession is where the moment ended (e.g. the shot); the others can be chosen.
+        key = comparable[-1] if len(comparable) == 1 else st.selectbox(
+            "Possession to compare", comparable[::-1], format_func=possession_label)
+        if st.toggle("Find similar situations", key="find_similar",
+                     help="Possessions across the season with the most similar ball route, tempo and start. "
+                          "How they ended is not part of the comparison, so you can see how often such moves "
+                          "lead to a shot or a goal."):
+            neighbours = index.similar(*key, k=10)
+            st.markdown(f"**{possession_label(key)}**: {summary_line(neighbours)}")
 
-        def ending(r):
-            return ("goal" if r.goal else f"shot ({r.xg:.2f} xG)" if r.shot else "lost the ball" if r.lost_ball
-                    else "box entry" if r.box_entry else "other")
+            def ending(r):
+                return ("goal" if r.goal else f"shot ({r.xg:.2f} xG)" if r.shot else "lost the ball" if r.lost_ball
+                        else "box entry" if r.box_entry else "other")
 
-        st.dataframe(pd.DataFrame({
-            "Match": [match_label[m] for m, _ in neighbours.index],
-            "Time": [f"{r.minute}:{r.second:02d}" for r in neighbours.itertuples()],
-            "Team": neighbours.team,
-            "Actions": neighbours.actions,
-            "Duration (s)": neighbours.duration_s,
-            "Started": [s.replace("From ", "").lower() + (", regain" if r else "")
-                        for s, r in zip(neighbours.start, neighbours.regain)],
-            "Ended": [ending(r) for r in neighbours.itertuples()],
-            "Distance": neighbours.distance,
-        }), hide_index=True, width="stretch")
-        shown_keys = [key] + list(neighbours.index[:5])
-        fig = plot_routes([index.paths[k] for k in shown_keys],
-                          ["This possession"] + [f"{match_label[m][11:]} {index.table.loc[(m, p)].minute}'"
-                                                 for m, p in neighbours.index[:5]],
-                          [bool(index.table.loc[k].shot) for k in shown_keys])
-        st.pyplot(fig)
-        plt.close(fig)
+            st.dataframe(pd.DataFrame({
+                "Match": [match_label[m] for m, _ in neighbours.index],
+                "Time": [f"{r.minute}:{r.second:02d}" for r in neighbours.itertuples()],
+                "Team": neighbours.team,
+                "Actions": neighbours.actions,
+                "Duration (s)": neighbours.duration_s,
+                "Started": [s.replace("From ", "").lower() + (", regain" if r else "")
+                            for s, r in zip(neighbours.start, neighbours.regain)],
+                "Ended": [ending(r) for r in neighbours.itertuples()],
+                "Distance": neighbours.distance,
+            }), hide_index=True, width="stretch")
+            shown_keys = [key] + list(neighbours.index[:5])
+            fig = plot_routes([index.paths[k] for k in shown_keys],
+                              ["This possession"] + [f"{match_label[m][11:]} {index.table.loc[(m, p)].minute}'"
+                                                     for m, p in neighbours.index[:5]],
+                              [bool(index.table.loc[k].shot) for k in shown_keys], colours=colours)
+            st.pyplot(fig)
+            plt.close(fig)

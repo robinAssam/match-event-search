@@ -19,6 +19,12 @@ unsigned; starting it through Python as above avoids that.
   pressure, game state, seconds since the regain, and each derived tag with the reason it applies (e.g.
   "progressive: 20.6 m closer to goal; 10 m needed"). It also says which step of the question the event is. A new
   moment opens on the whole move; the full event list is one click away.
+- **Layout**: the moments are listed beside the pitch, so choosing one shows it without scrolling.
+- **Themes** ([`theme.py`](../../src/match_event_search/theme.py)): dark by default, with a picker at the top right.
+  The palettes start from sites used for the same work (Sofascore, Opta Analyst, Hudl StatsBomb) and the plots follow
+  them. The choice is kept in the page address (`?theme=slate`). Streamlit has no public setting for a theme per
+  visitor, so this changes the message in which it sends the theme; if a later version no longer allows that, the page
+  keeps the default theme and hides the picker.
 
 Every event is stored from the acting team's side (stage 1), so the plots turn the opponent's events round,
 (x, y) → (120 − x, 80 − y), and show the pitch from Leverkusen's side, attacking to the right.
